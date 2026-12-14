@@ -1,0 +1,42 @@
+{
+  "workflow_id": "example-review",
+  "goal": "Review the retry change before merging",
+  "workspace": "/absolute/path/to/project",
+  "status": "running",
+  "created_at": "2026-11-13T00:00:00Z",
+  "updated_at": "2026-11-13T00:00:00Z",
+  "baseline": [
+    "base.py",
+    "head.py"
+  ],
+  "constraints": [
+    "read-only review"
+  ],
+  "next_action": "todo-2",
+  "todos": [
+    {
+      "id": "todo-1",
+      "action": "Read the diff and its callers",
+      "status": "running",
+      "acceptance": "Every changed path has its callers read",
+      "updated_at": "2026-11-13T00:00:00Z",
+      "note": null
+    },
+    {
+      "id": "todo-2",
+      "action": "Run the project checks",
+      "status": "pending",
+      "acceptance": "The check command exits 0",
+      "updated_at": "2026-11-13T00:00:00Z",
+      "note": null
+    },
+    {
+      "id": "todo-3",
+      "action": "Report the findings",
+      "status": "pending",
+      "acceptance": "Every finding names a reachable trigger",
+      "updated_at": "2026-11-13T00:00:00Z",
+      "note": null
+    }
+  ]
+}
