@@ -129,3 +129,13 @@ Impy keeps that structure and changes two things: it does not impersonate a pers
 - 同条写指南“只保留基线快照、子代理范围、外部检索标准、输出模板、packet 审查和收尾核对”。核对结果：`review.md` 还保留风险与分级，以及架构审查和代码审查两份检查清单，不在该清单内。
 - 同节写 `review.md` 删除 "personal preferences" 分类并“严重程度改用正文术语”。核对结果：`review.md` 仍有“个人偏好不列为问题”一行，与正文一致；严重程度术语没有改用正文术语，见上一条。被删除的具体内容无法从当前文件核对。
 - 「合并后的取舍变更」写 `implement.md` 的稳定复现没有改动。核对结果：复现要求已按角色拆到 `roles/impy.md` 与 `roles/bozi.md`，`implement.md` 改为按当前角色的证据阈值。
+
+## 表达与工程取舍（2026-12-20）
+
+以下三份技能均标注 MIT。只吸收方法，按本技能语境重写，不依赖外部技能或会话模式。
+
+| 来源 | 核对版本 | 取舍 |
+| --- | --- | --- |
+| [blader/humanizer](https://github.com/blader/humanizer/blob/main/SKILL.md) | 5.0.2，文件对象 `64965f62df71` | 以读者和作者语气为准，减少套话，保护引文和判断强度。省去英文词表，不在润色时自行补事实。 |
+| [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd/blob/main/skills/i-have-adhd/SKILL.md) | 文件对象 `6c42757ffae3` | 恢复任务时交代进度，长清单分组。仅在确需用户操作时给出有序步骤。沿用先前对每轮复述、固定条数和例行估时的取舍。 |
+| [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 本机插件 5.4.0 的主技能与审查指南 | 将消除工作扩展到日常实现，要求简化建议能保留契约，说明适用条件。保留原有复用顺序和角色证据要求，省去模式分级、固定注释和结尾。 |

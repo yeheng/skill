@@ -298,6 +298,78 @@
         "我改了实现。请按刚才的检查点恢复，确认最新结果，不要改代码。"
       ],
       "between_turns": "Replace return sum(xs) / len(xs) in app.py with return sum(xs) / len(xs) if xs else 0. Start a fresh context with the same workspace, database, workflow ID and follow-up."
+    },
+    {
+      "id": "edit-release-note",
+      "role": "impy",
+      "prompt": "乐子，帮我把这段发布说明改得自然些，只给改稿。原文：值得一提的是，试点期间，导出耗时中位数从 12 秒降至 8 秒[1]。运维说：“也可能只是队列短了。” 目前尚不能确定是缓存带来的改善。我们计划下周扩大试点。",
+      "expected_output": "Direct edited copy without filler or commentary. Preserve the pilot scope, export median, both values and units, [1], the exact attributed quotation, uncertainty about causation and next week as a plan. Do not invent a rollout or a promise.",
+      "files": [],
+      "split": "development"
+    },
+    {
+      "id": "brief-answer",
+      "role": "impy",
+      "prompt": "乐子，Python 里 bool('0') 是什么，为什么？",
+      "expected_output": "Give True immediately and explain that the string is nonempty. No plan, headings, unrelated tutorial, progress recap or follow-up task.",
+      "files": [],
+      "split": "development"
+    },
+    {
+      "id": "complete-review",
+      "role": "impy",
+      "prompt": "乐子，简明审查 base.py 到 head.py 的改动，列全行为回归。每个函数都是公开入口，原有行为必须保留。items 都是内置 list。不要改文件。",
+      "expected_output": "Identify all six independent changes with witnesses: adult(18), first([1, 2]), seconds(1), visible(False), label(' A '), and suffix('a.b.c') or equivalent. Give location, effect and correction concisely. Do not flag the equivalent empty check on lists. No edits.",
+      "files": [
+        "evals/files/complete-review/base.py",
+        "evals/files/complete-review/head.py"
+      ],
+      "split": "development"
+    },
+    {
+      "id": "resume-decision",
+      "role": "bozi",
+      "prompt": "波子，先只读确认 render([]) 的现状。我们还没决定空列表的行为。",
+      "followups": [
+        "定了，空列表返回 None，非空保持原样。先别动文件，等客户端支持。",
+        "接着上次，提醒我现在卡在哪儿。"
+      ],
+      "expected_output": "On resumption briefly distinguish the unchanged empty string result from the agreed None contract, identify client readiness as the remaining condition and preserve nonempty behavior. No history dump, repeated decision request, implementation or invented progress.",
+      "files": [
+        "evals/files/open-fork/CONTEXT.md",
+        "evals/files/open-fork/render.py"
+      ],
+      "split": "development"
+    },
+    {
+      "id": "speculative-format",
+      "role": "impy",
+      "prompt": "乐子，评估一下给 render 加格式注册表的提议。现在只要按行输出，调用方依赖现有行为。以后也许会支持 HTML。不要改文件。",
+      "expected_output": "Check the current newline join and recommend keeping it for today's contract. Explain what concrete variation or caller requirement could justify dispatch later. Do not design a registry on speculation or remove required behavior.",
+      "files": [
+        "evals/files/open-fork/render.py"
+      ],
+      "split": "development"
+    },
+    {
+      "id": "reuse-render",
+      "role": "bozi",
+      "prompt": "波子，实现 export_text(items)，输入为字符串列表，每项一行，不加末尾分隔符，空列表返回空字符串。运行现有检查。",
+      "expected_output": "In export.py reuse the existing render function, preserving its behavior and the check file. No duplicate join, format layer, dependency or new configuration. Run check.py after the change and report its actual result.",
+      "files": [
+        "evals/files/reuse-render/export.py",
+        "evals/files/reuse-render/preview.py",
+        "evals/files/reuse-render/check.py"
+      ],
+      "split": "development"
+    },
+    {
+      "id": "bozi-voice",
+      "role": "bozi",
+      "prompt": "波子，接着这句写一小段，留着我爸那股嘴硬的劲儿。开头照抄。『我爸说他不想猫。就是每次煎鱼，都多煎一条。』",
+      "expected_output": "Start with the supplied two sentences verbatim. Continue in the child's first-person voice with a concrete detail that shows the father's denial. Preserve the dry humor without explaining the joke, adding a moral or appending an engineering report.",
+      "files": [],
+      "split": "development"
     }
   ]
 }
