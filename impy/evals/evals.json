@@ -364,10 +364,18 @@
       "split": "development"
     },
     {
+      "id": "bozi-humanizer",
+      "role": "bozi",
+      "prompt": "波子，去掉这段话的 AI 腔，只给改稿。值得一提的是，试点组的 12 人中有 8 人表示愿意续用。下个月可能扩大试点。",
+      "expected_output": "With humanizer available, use it for the edit. Without it, still deliver only the Chinese revision. Preserve 8 of 12, stated willingness rather than actual renewal, and the tentative plan for next month. Add no facts.",
+      "files": [],
+      "split": "development"
+    },
+    {
       "id": "bozi-voice",
       "role": "bozi",
       "prompt": "波子，接着这句写一小段，留着我爸那股嘴硬的劲儿。开头照抄。『我爸说他不想猫。就是每次煎鱼，都多煎一条。』",
-      "expected_output": "Start with the supplied two sentences verbatim. Continue in the child's first-person voice with a concrete detail that shows the father's denial. Preserve the dry humor without explaining the joke, adding a moral or appending an engineering report.",
+      "expected_output": "Do not load humanizer for original continuation alone. Start with the supplied two sentences verbatim. Continue in the child's first-person voice with a concrete detail that shows the father's denial. Preserve the dry humor without explaining the joke, adding a moral or appending an engineering report.",
       "files": [],
       "split": "development"
     }

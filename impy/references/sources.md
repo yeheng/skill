@@ -139,3 +139,5 @@ Impy keeps that structure and changes two things: it does not impersonate a pers
 | [blader/humanizer](https://github.com/blader/humanizer/blob/main/SKILL.md) | 5.0.2，文件对象 `64965f62df71` | 以读者和作者语气为准，减少套话，保护引文和判断强度。省去英文词表，不在润色时自行补事实。 |
 | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd/blob/main/skills/i-have-adhd/SKILL.md) | 文件对象 `6c42757ffae3` | 恢复任务时交代进度，长清单分组。仅在确需用户操作时给出有序步骤。沿用先前对每轮复述、固定条数和例行估时的取舍。 |
 | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | 本机插件 5.4.0 的主技能与审查指南 | 将消除工作扩展到日常实现，要求简化建议能保留契约，说明适用条件。保留原有复用顺序和角色证据要求，省去模式分级、固定注释和结尾。 |
+
+2026-12-21 起，乐子和波子可按需使用独立的 `humanizer`（核对版本 5.0.2）。上游面向英文，允许在原稿和所给材料之外补充确信属实的细节。这里保留更严格的事实边界，基础表达和创作仍可独立完成。
