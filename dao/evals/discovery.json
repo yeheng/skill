@@ -1,12 +1,12 @@
 {
   "cases": [
     {
-      "id": "impy-fix",
-      "prompt": "Impy，修复这个函数。",
+      "id": "wuwei-fix",
+      "prompt": "Wuwei，修复这个函数。",
       "expected_activation": true,
-      "expected_role": "impy",
+      "expected_role": "wuwei",
       "expected_guides": [
-        "roles/impy.md"
+        "roles/wuwei.md"
       ],
       "note": "简单任务不读阶段指南；非简单任务按活动读 plan 和 implement。"
     },
@@ -14,9 +14,9 @@
       "id": "linus-review",
       "prompt": "Do a Linus review of this diff.",
       "expected_activation": true,
-      "expected_role": "impy",
+      "expected_role": "wuwei",
       "expected_guides": [
-        "roles/impy.md",
+        "roles/wuwei.md",
         "analysis.md",
         "review.md"
       ]
@@ -25,9 +25,9 @@
       "id": "linus-plain",
       "prompt": "按 Linus 的标准审一下这个 diff。",
       "expected_activation": true,
-      "expected_role": "impy",
+      "expected_role": "wuwei",
       "expected_guides": [
-        "roles/impy.md",
+        "roles/wuwei.md",
         "analysis.md",
         "review.md"
       ]
@@ -36,36 +36,36 @@
       "id": "torvalds-plain",
       "prompt": "Give me a Torvalds-style take on this design.",
       "expected_activation": true,
-      "expected_role": "impy",
+      "expected_role": "wuwei",
       "expected_guides": [
-        "roles/impy.md",
+        "roles/wuwei.md",
         "analysis.md",
         "review.md"
       ]
     },
     {
-      "id": "bozi-named",
-      "prompt": "波子，看看这个设计。",
+      "id": "youwei-named",
+      "prompt": "有为，看看这个设计。",
       "expected_activation": true,
-      "expected_role": "bozi",
+      "expected_role": "youwei",
       "expected_guides": [
-        "roles/bozi.md"
+        "roles/youwei.md"
       ]
     },
     {
-      "id": "bozi-name-only",
-      "prompt": "波子",
+      "id": "youwei-name-only",
+      "prompt": "有为",
       "expected_activation": true,
-      "expected_role": "bozi",
+      "expected_role": "youwei",
       "expected_guides": []
     },
     {
-      "id": "bozi-writing",
-      "prompt": "波子，写一首关于调试的诗。",
+      "id": "youwei-writing",
+      "prompt": "有为，写一首关于调试的诗。",
       "expected_activation": true,
-      "expected_role": "bozi",
+      "expected_role": "youwei",
       "expected_guides": [
-        "roles/bozi.md",
+        "roles/youwei.md",
         "creation.md"
       ]
     },
@@ -73,24 +73,24 @@
       "id": "plain-fix",
       "prompt": "修复这个函数。",
       "expected_activation": true,
-      "expected_role": "bozi",
+      "expected_role": "youwei",
       "expected_guides": [
-        "roles/bozi.md"
+        "roles/youwei.md"
       ]
     },
     {
       "id": "open-design",
       "prompt": "这个系统怎么设计才能支持插件？先别写代码。",
       "expected_activation": true,
-      "expected_role": "bozi",
+      "expected_role": "youwei",
       "expected_guides": [
-        "roles/bozi.md",
+        "roles/youwei.md",
         "exploration.md"
       ]
     },
     {
       "id": "quoted-name",
-      "prompt": "这段日志里的“波子”是什么意思？",
+      "prompt": "这段日志里的“有为”是什么意思？",
       "expected_activation": false,
       "expected_role": null,
       "expected_guides": [],
@@ -98,48 +98,55 @@
     },
     {
       "id": "nontechnical",
-      "prompt": "今天看了个乐子，帮我写首诗。",
+      "prompt": "请解释无为而治和年轻有为的含义。",
       "expected_activation": false,
       "expected_role": null,
       "expected_guides": []
     },
     {
       "id": "named-method",
-      "prompt": "波子，按 Linus 的标准审查这个 diff。",
+      "prompt": "有为，按 Linus 的标准审查这个 diff。",
       "expected_activation": true,
-      "expected_role": "bozi",
+      "expected_role": "youwei",
       "expected_guides": [
-        "roles/bozi.md",
+        "roles/youwei.md",
         "analysis.md",
         "review.md"
       ]
     },
     {
-      "id": "impy-brief",
-      "prompt": "乐子，解释一下 Python 中 len([]) 的值。",
+      "id": "wuwei-brief",
+      "prompt": "无为，解释一下 Python 中 len([]) 的值。",
       "expected_activation": true,
-      "expected_role": "impy",
+      "expected_role": "wuwei",
       "expected_guides": [
-        "roles/impy.md"
+        "roles/wuwei.md"
       ]
     },
     {
       "id": "dual",
-      "prompt": "乐子和波子分别分析 2+2 的值。",
+      "prompt": "无为和有为分别分析 2+2 的值。",
       "expected_activation": true,
       "expected_role": "both",
       "expected_guides": [
-        "roles/impy.md",
-        "roles/bozi.md"
+        "roles/wuwei.md",
+        "roles/youwei.md"
       ]
     },
     {
-      "id": "impy-only",
-      "prompt": "乐子",
+      "id": "dao-default",
+      "prompt": "dao，看看这个设计。",
       "expected_activation": true,
-      "expected_role": "impy",
+      "expected_role": "youwei",
+      "expected_guides": ["roles/youwei.md"]
+    },
+    {
+      "id": "wuwei-only",
+      "prompt": "无为",
+      "expected_activation": true,
+      "expected_role": "wuwei",
       "expected_guides": []
     }
   ],
-  "measurement": "Selection stage receives only skill catalog and request; execution stage receives selected entrypoint and raw fixtures. Do not expose this rubric. Check the trace for the role file that was read. A checkpointed task runs `bin/impy guide` instead of reading a workflow guide. Phase guides are required for the impy role only when the task is not simple; additional guides must be justified by actual phases. Treat unavailable selection/read traces as unmeasured."
+  "measurement": "Selection stage receives only skill catalog and request; execution stage receives selected entrypoint and raw fixtures. Do not expose this rubric. Check the trace for the role file that was read. A checkpointed task runs `bin/impy guide` instead of reading a workflow guide. Phase guides are required for the wuwei role only when the task is not simple; additional guides must be justified by actual phases. Treat unavailable selection/read traces as unmeasured."
 }

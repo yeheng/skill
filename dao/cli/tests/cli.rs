@@ -1093,7 +1093,7 @@ fn list_orders_by_save_and_filters_on_instants() {
     assert_eq!(list_ids(&home, &["list"]), (vec!["zh".to_string(), "east".to_string(), "west".to_string()], 0));
     assert_eq!(list_ids(&home, &["list", "--status", "blocked"]).0, ["east"]);
     assert_eq!(list_ids(&home, &["list", "--workspace", "/e"]).0, ["zh", "east"]);
-    assert_eq!(list_ids(&home, &["list", "--skill", "impy"]).0.len(), 3);
+    assert_eq!(list_ids(&home, &["list", "--skill", "dao"]).0.len(), 3);
     assert_eq!(list_ids(&home, &["list", "--skill", "other"]).0, Vec::<String>::new());
     assert_eq!(list_ids(&home, &["list", "--limit", "2"]), (vec!["zh".to_string(), "east".to_string()], 1));
     // 03:00Z keeps west (04:00Z) and drops east (02:00Z), whatever the text says.

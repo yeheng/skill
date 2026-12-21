@@ -1,4 +1,4 @@
-# Packaging for the Impy skill: the binary the skill text calls must match this source.
+# Packaging for the Dao skill: the binary the skill text calls must match this source.
 .PHONY: build test package
 export PACKAGE_DIR
 

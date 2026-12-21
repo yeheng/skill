@@ -520,7 +520,7 @@ fn write_revision(
     // Upsert, never delete: the revision history references this row.
     tx.execute(
         "INSERT INTO workflow(workflow_id, goal, workspace, status, created_at, updated_at, next_action, skill, revision)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'impy', ?8)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'dao', ?8)
          ON CONFLICT(workflow_id) DO UPDATE SET
             goal=excluded.goal, workspace=excluded.workspace, status=excluded.status,
             created_at=excluded.created_at, updated_at=excluded.updated_at,

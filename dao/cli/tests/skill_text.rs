@@ -51,9 +51,10 @@ fn python_leftovers(directory: &Path, skip: &[&str], files: &mut Vec<PathBuf>, c
 fn description_exclusions_gotchas_and_analysis_output() {
     let skill = read("SKILL.md");
     let front_matter = skill.split("---").nth(1).expect("SKILL.md has front matter");
-    assert!(front_matter.contains("Linus review") && front_matter.contains("乐子") && front_matter.contains("波子"));
+    assert!(front_matter.lines().any(|line| line == "name: dao"));
+    assert!(front_matter.contains("Linus review") && front_matter.contains("无为") && front_matter.contains("有为"));
     assert!(front_matter.contains("未点名"), "the description needs a natural trigger");
-    assert!(front_matter.contains("看了个乐子"), "slang must not trigger the skill");
+    assert!(front_matter.contains("无为而治"), "ordinary phrases must not trigger the skill");
     assert!(
         skill.contains("不是通过")
             && skill.contains("<skill-root>/state/workflow.sqlite3")
@@ -111,7 +112,7 @@ fn the_skill_calls_the_rust_store_and_keeps_no_python() {
             "{name} must stay its own guide"
         );
     }
-    for name in ["impy.md", "bozi.md"] {
+    for name in ["wuwei.md", "youwei.md"] {
         assert!(
             root().join("references/roles").join(name).exists(),
             "role {name} must exist"
@@ -150,8 +151,8 @@ fn the_skill_calls_the_rust_store_and_keeps_no_python() {
         ("references/review.md", &read("references/review.md")),
         ("references/implement.md", &read("references/implement.md")),
         ("references/sources.md", &read("references/sources.md")),
-        ("references/roles/impy.md", &read("references/roles/impy.md")),
-        ("references/roles/bozi.md", &read("references/roles/bozi.md")),
+        ("references/roles/wuwei.md", &read("references/roles/wuwei.md")),
+        ("references/roles/youwei.md", &read("references/roles/youwei.md")),
     ] {
         assert!(
             !document.contains("workflow.py")
@@ -210,6 +211,9 @@ fn evaluation_routes_and_inputs_are_consistent() {
 
     for (path, key) in [("evals/evals.json", "evals"), ("evals/discovery.json", "cases")] {
         let data: serde_json::Value = serde_json::from_str(&read(path)).unwrap();
+        if key == "evals" {
+            assert_eq!(data["skill_name"], "dao");
+        }
         let mut ids = HashSet::new();
         for case in data[key].as_array().unwrap() {
             let id = case["id"].as_str().unwrap();
@@ -217,12 +221,12 @@ fn evaluation_routes_and_inputs_are_consistent() {
             let prompt = case["prompt"].as_str().unwrap();
             assert!(!prompt.trim().is_empty(), "{id}");
             if key == "evals" {
-                assert!(matches!(case["role"].as_str(), Some("impy" | "bozi")), "{id}");
-                if case["role"] == "impy" {
+                assert!(matches!(case["role"].as_str(), Some("wuwei" | "youwei")), "{id}");
+                if case["role"] == "wuwei" {
                     assert!(
-                        ["impy", "乐子", "linus", "torvalds"].iter()
+                        ["wuwei", "无为", "linus", "torvalds"].iter()
                             .any(|name| prompt.to_lowercase().contains(name)),
-                        "{id} lacks an Impy trigger"
+                        "{id} lacks a Wuwei trigger"
                     );
                 }
                 for file in case["files"].as_array().unwrap() {

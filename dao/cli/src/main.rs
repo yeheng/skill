@@ -1,4 +1,4 @@
-//! `impy`: the Impy skill's checkpoint store.
+//! `impy`: the Dao skill's checkpoint store.
 //!
 //! Checkpoints live in <skill-root>/state/workflow.sqlite3 (schema v2). Every
 //! save appends a complete revision, todo status changes are recorded as
