@@ -6,6 +6,12 @@ pub const GUIDE: &str = r#"impy guide: how to checkpoint a workflow
 The default store is <skill-root>/state/workflow.sqlite3. The skill root is the parent of the
 `bin` directory that holds this binary. Use `IMPY_STATE_DIR` to keep state in a private directory
 outside a replaceable installation. `impy info` prints the resolved path, version and counts.
+After renaming impy to dao, if dao/state/workflow.sqlite3 is absent and the sibling
+impy/state/workflow.sqlite3 exists, reads and writes continue there with a warning.
+An explicit IMPY_STATE_DIR takes precedence. If both databases exist, dao wins by default.
+To relocate the old store, stop all writers and move the whole state directory, including
+SQLite sidecars, to an unused location. Set IMPY_STATE_DIR to its absolute path and check
+`impy info` and `impy validate ID` before resuming. Never overwrite an existing store.
 Exit code 4 reports an unsupported schema. Use `impy upgrade-db` for version 1.
 The first write with dependencies upgrades v2 to v3 in the same transaction. Older CLIs
 cannot use v3. Update all writers first and keep a consistent backup if rollback is needed.
@@ -31,6 +37,9 @@ changes, constraints and blockers with the current environment before executing 
 Reconcile the latest user request with the goal, acceptance criteria and remaining work.
 Recheck results invalidated by changed code, dependencies or requirements before claiming success.
 For a revision conflict, reread and apply only updates still valid for the new revision.
+If the snapshot or revision number disagrees with history, both save and patch refuse
+the update. Preserve the database and inspect `impy history ID` and `impy show ID --revision N`
+before recovering a verified copy in a separate state directory.
 
 Record the observed result for each acceptance criterion. Use skipped only for cancelled,
 superseded or inapplicable work, with a reason. Required checks that cannot run stay blocked
@@ -63,7 +72,8 @@ prerequisite still blocks dependents until you explicitly revise their dependenc
 
 `ready` lists pending tasks with satisfied dependencies as ready, other pending tasks as
 waiting with unmet IDs, and blocked and running tasks separately. Terminal workflows have
-no available tasks. This command never starts work or changes workflow status.
+no available tasks. Text output escapes control characters. Use --format json for the
+original field values. This command never starts work or changes workflow status.
 
 The full schema is references/workflow.schema.json. A minimal document:
 

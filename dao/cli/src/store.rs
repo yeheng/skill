@@ -28,7 +28,7 @@ const BUSY_TIMEOUT: Duration = Duration::from_millis(5000);
 const V1_DDL: &str = include_str!("../migrations/0001_v1.sql");
 const V2_DDL: &str = include_str!("../migrations/0002_revisions.sql");
 
-/// `<skill-root>/state/workflow.sqlite3`, the only checkpoint database.
+/// Resolve one database for the entire command, including pre-rename installations.
 pub fn db_path() -> Result<PathBuf, AppError> {
     Ok(std::path::absolute(state_dir()?.join("workflow.sqlite3"))?)
 }
@@ -62,7 +62,18 @@ fn state_dir() -> Result<PathBuf, AppError> {
             executable.display()
         ))
     })?;
-    Ok(skill_root.join("state"))
+    let current = skill_root.join("state");
+    if skill_root.ends_with("dao") && !current.join("workflow.sqlite3").try_exists()? {
+        let legacy = skill_root.with_file_name("impy").join("state");
+        if legacy.join("workflow.sqlite3").is_file() {
+            eprintln!(
+                "impy: using pre-rename store in {}. Set IMPY_STATE_DIR explicitly to select a store.",
+                legacy.display()
+            );
+            return Ok(legacy);
+        }
+    }
+    Ok(current)
 }
 
 pub struct Db {
@@ -441,7 +452,10 @@ pub fn save(
     if let Some(expected) = expect_revision {
         check_revision(id, current, expected)?;
     }
-    let previous = read_snapshot(&tx, id)?;
+    let previous = match current {
+        Some(revision) => Some(verified_snapshot(&tx, id, revision)?.0),
+        None => None,
+    };
     if workspace_was_relative
         && previous.as_ref().is_some_and(|old| {
             let recorded = Path::new(&old.workspace);
@@ -491,12 +505,9 @@ pub fn patch(
     operations: &[model::Op],
 ) -> Result<(SaveOutcome, model::Report), AppError> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let revision = current_revision(&tx, id)?
-        .ok_or_else(|| AppError::NotFound(format!("No workflow {id}")))?;
-    check_revision(id, Some(revision), expected)?;
-    let previous = read_snapshot(&tx, id)?
-        .ok_or_else(|| AppError::NotFound(format!("No workflow {id}")))?;
     let now = OffsetDateTime::now_utc();
+    let (previous, _, revision) = validate_stored(&tx, id, now)?;
+    check_revision(id, Some(revision), expected)?;
     let document = model::apply_ops(&previous, operations, now).map_err(|error| match error {
         model::PatchError::NotFound(message) => AppError::NotFound(message),
         model::PatchError::Invalid(message) => AppError::Validation(message),
@@ -690,37 +701,42 @@ pub fn latest_revision(conn: &Connection, id: &str) -> Result<Option<(RevisionMe
     Ok(row)
 }
 
-/// Checks a stored checkpoint: the snapshot must equal the newest revision, and
-/// the cross-field rules apply. Rules added in v2 only warn while the newest
-/// revision is still the untouched v1 import.
+/// A full save can correct legacy fields, but cannot build on inconsistent history.
+fn verified_snapshot(
+    conn: &Connection,
+    id: &str,
+    revision: i64,
+) -> Result<(Document, model::Strictness), AppError> {
+    let snapshot = read_snapshot(conn, id)?
+        .ok_or_else(|| AppError::NotFound(format!("No workflow {id}")))?;
+    let (meta, document) = latest_revision(conn, id)?
+        .ok_or_else(|| invalid(format!("workflow {id} has no revision history")))?;
+    if revision != meta.revision {
+        return Err(invalid(format!(
+            "workflow {id} revision {revision} does not match latest revision {}", meta.revision
+        )));
+    }
+    if model::canonical(&snapshot).map_err(invalid)? != document {
+        return Err(invalid(format!(
+            "snapshot differs from revision {revision}; the database was changed outside this tool"
+        )));
+    }
+    let strictness = if meta.change.as_deref() == Some(IMPORT_CHANGE) {
+        model::Strictness::Legacy
+    } else {
+        model::Strictness::Strict
+    };
+    Ok((snapshot, strictness))
+}
+
 pub fn validate_stored(
     conn: &Connection,
     id: &str,
     now: OffsetDateTime,
 ) -> Result<(Document, model::Report, i64), AppError> {
-    let Some(snapshot) = read_snapshot(conn, id)? else {
-        return Err(AppError::NotFound(format!("No workflow {id}")));
-    };
-    let latest = latest_revision(conn, id)?;
-    let (revision, strictness) = match &latest {
-        None => (0, model::Strictness::Strict),
-        Some((meta, _)) => (
-            meta.revision,
-            if meta.change.as_deref() == Some(IMPORT_CHANGE) {
-                model::Strictness::Legacy
-            } else {
-                model::Strictness::Strict
-            },
-        ),
-    };
-    if let Some((_, document)) = &latest {
-        let snapshot_json = model::canonical(&snapshot).map_err(invalid)?;
-        if snapshot_json != *document {
-            return Err(AppError::Validation(format!(
-                "snapshot differs from revision {revision}; the database was changed outside this tool"
-            )));
-        }
-    }
+    let revision = current_revision(conn, id)?
+        .ok_or_else(|| AppError::NotFound(format!("No workflow {id}")))?;
+    let (snapshot, strictness) = verified_snapshot(conn, id, revision)?;
     let report = model::validate(&snapshot, strictness, now).map_err(AppError::Validation)?;
     Ok((snapshot, report, revision))
 }

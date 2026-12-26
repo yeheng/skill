@@ -223,8 +223,12 @@ fn evaluation_routes_and_inputs_are_consistent() {
             let prompt = case["prompt"].as_str().unwrap();
             assert!(!prompt.trim().is_empty(), "{id}");
             if key == "evals" {
-                assert!(matches!(case["role"].as_str(), Some("wuwei" | "youwei")), "{id}");
-                if case["role"] == "wuwei" {
+                assert!(matches!(case["role"].as_str(), Some("wuwei" | "youwei" | "both")), "{id}");
+                if case["role"] == "both" {
+                    let prompt = prompt.to_lowercase();
+                    assert!(prompt.contains("无为") || prompt.contains("wuwei"), "{id}");
+                    assert!(prompt.contains("有为") || prompt.contains("youwei"), "{id}");
+                } else if case["role"] == "wuwei" {
                     assert!(
                         ["wuwei", "无为", "linus", "torvalds"].iter()
                             .any(|name| prompt.to_lowercase().contains(name)),

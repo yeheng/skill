@@ -145,8 +145,8 @@ pub fn parse_value(value: serde_json::Value) -> Result<Document, String> {
     }
     if let Some(todos) = object.get("todos").and_then(serde_json::Value::as_array) {
         for (index, todo) in todos.iter().enumerate() {
-            // A non-object item is reported by the typed parse below.
-            let Some(todo) = todo.as_object() else { continue };
+            let todo = todo.as_object()
+                .ok_or_else(|| format!("workflow.todos[{index}]: expected an object"))?;
             for key in TODO_REQUIRED {
                 if !todo.contains_key(key) {
                     return Err(format!("workflow.todos[{index}].{key}: missing field"));

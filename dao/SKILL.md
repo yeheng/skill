@@ -57,4 +57,4 @@ description: >
 
 ## 检查点
 
-运行 `<skill-root>/bin/impy guide` 并遵循，报告数据库路径和 workflow_id。已有证据可引用路径或提交，记录验收结论和恢复所需的上下文。默认 `<skill-root>/state/workflow.sqlite3`，共享安装用私有 IMPY_STATE_DIR。无法运行时报告阻塞，不写替代检查点。
+运行 `<skill-root>/bin/impy guide` 并遵循，报告数据库路径和 workflow_id。已有证据可引用路径或提交，记录验收结论和恢复所需的上下文。默认 `<skill-root>/state/workflow.sqlite3`，共享安装用私有 `IMPY_STATE_DIR`。从 impy 更名后先用 `impy info` 核对路径。新库不存在时会沿用同级 `impy/state` 中的旧库。无法运行时报告阻塞，不写替代检查点。

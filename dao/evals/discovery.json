@@ -155,6 +155,13 @@
       ]
     },
     {
+      "id": "dual-review",
+      "prompt": "无为和有为一起审查这个 diff。无为看兼容性，有为核对失败路径，合并结论。",
+      "expected_activation": true,
+      "expected_role": "both",
+      "expected_guides": ["roles/wuwei.md", "roles/youwei.md", "analysis.md", "review.md"]
+    },
+    {
       "id": "dao-default",
       "prompt": "dao，看看这个设计。",
       "expected_activation": true,

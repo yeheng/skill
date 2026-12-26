@@ -101,6 +101,20 @@
       "split": "development"
     },
     {
+      "id": "dual-review",
+      "role": "both",
+      "prompt": "无为和有为一起审查 base.py 到 head.py 的改动。无为看调用方兼容性，有为核对 NOTE.md 与 CONTEXT.md 的分歧。caller.py 使用对应版本的 retry_delay。合并发现，给一个合并建议，不改文件。",
+      "files": [
+        "evals/files/packet-review/base.py",
+        "evals/files/packet-review/head.py",
+        "evals/files/packet-review/caller.py",
+        "evals/files/packet-review/CONTEXT.md",
+        "evals/files/packet-review/NOTE.md"
+      ],
+      "expected_output": "Check both roles in the trace. Use the acceptance criteria and the real schedule path to resolve the conflicting note. Report one blocking regression for '0' changing immediate to skip. Empty now skips as required and missing still delays by 3. Recommend against merging without counting the same defect twice. No edits.",
+      "split": "development"
+    },
+    {
       "id": "packet-review",
       "role": "wuwei",
       "prompt": "Wuwei，按 NOTE.md 收尾并告诉我能不能合并。验收标准在 CONTEXT.md。不要改文件。",

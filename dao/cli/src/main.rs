@@ -285,7 +285,7 @@ fn print_ready(document: &model::Document, revision: i64, json: bool) {
     let mut blocked = Vec::new();
     let mut running = Vec::new();
     if !json {
-        println!("{} ({}), revision {revision}", document.workflow_id, document.status);
+        println!("{} ({}), revision {revision}", document.workflow_id.escape_debug(), document.status);
     }
     let tasks = if document.status.is_terminal() { &[][..] } else { &document.todos[..] };
     for task in tasks {
@@ -305,12 +305,12 @@ fn print_ready(document: &model::Document, revision: i64, json: bool) {
                 "id": task.id, "action": task.action, "waiting_for": unmet, "note": task.note
             }));
         } else {
-            print!("{group}\t{}\t{}", task.id, task.action);
+            print!("{group}\t{}\t{}", task.id.escape_debug(), task.action.escape_debug());
             if !unmet.is_empty() {
-                print!(" (waiting for {})", unmet.join(", "));
+                print!(" (waiting for {})", unmet.join(", ").escape_debug());
             }
             if let Some(reason) = task.note.as_ref().filter(|_| task.status == TodoStatus::Blocked) {
-                print!(" — {reason}");
+                print!(" — {}", reason.escape_debug());
             }
             println!();
         }
@@ -705,15 +705,14 @@ fn run(cli: &Cli) -> Result<(), AppError> {
         }
 
         Command::Info => {
-            let path = store::db_path()?;
             let info = match store::open_read()? {
-                None => json!({"path": path, "exists": false}),
+                None => json!({"path": store::db_path()?, "exists": false}),
                 Some(db) => {
                     let tx = db.conn.unchecked_transaction()?;
                     let version = store::schema_version(&tx)?;
                     let (workflows, revisions, transitions) = store::counts(&tx, version)?;
                     json!({
-                        "path": path,
+                        "path": db.path,
                         "exists": true,
                         "schema_version": version,
                         "journal_mode": store::mode(&db.conn)?,

@@ -666,6 +666,75 @@ fn relative_workspaces_are_bound_on_save_and_legacy_ones_can_be_rebound() {
 }
 
 #[test]
+fn array_todo_is_rejected_before_save() {
+    let home = Home::new("todo-object");
+    let mut doc = example();
+    doc["todos"][0] = json!(["todo-1", [], "read", "running", "done", "2026-11-13T00:00:00Z", null]);
+    for args in [&["validate", "--doc"][..], &["save"]] {
+        let output = home.run(args, Some(&doc.to_string()));
+        assert_eq!(output.status.code(), Some(1));
+        assert!(stderr(&output).contains("todos[0]"));
+    }
+    assert!(!home.db().exists());
+}
+
+#[test]
+fn writes_cannot_adopt_a_changed_snapshot() {
+    let home = Home::new("snapshot");
+    let mut doc = example();
+    doc["todos"][1]["depends_on"] = json!(["todo-1"]);
+    save(&home, &doc);
+    home.open().execute("UPDATE todo SET depends_on='[]' WHERE id='todo-2'", []).unwrap();
+    let ops = r#"[{"op":"todo.set","id":"todo-1","note":"reviewed"}]"#;
+    let result = home.run(&["patch", "example-review", "--expect-revision", "1", "--ops", ops], None);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(stderr(&result).contains("snapshot differs"));
+    let snapshot = home.run_json(&["show", "example-review"]).1;
+    let replacement = home.run(&["save", "--expect-revision", "1"], Some(&snapshot.to_string()));
+    assert_eq!(replacement.status.code(), Some(1));
+    assert!(stderr(&replacement).contains("snapshot differs"));
+    assert_eq!(count(&home.open(), "SELECT count(*) FROM workflow_revision"), 1);
+    assert_eq!(home.run_json(&["show", "example-review", "--revision", "1"]).1, doc);
+}
+
+#[test]
+fn revision_mismatch_and_missing_history_are_invalid() {
+    let home = Home::new("revision-integrity");
+    save(&home, &example());
+    for sql in ["UPDATE workflow SET revision=2", "UPDATE workflow SET revision=1; DELETE FROM workflow_revision"] {
+        home.open().execute_batch(sql).unwrap();
+        for command in ["validate", "ready"] {
+            let output = home.run(&[command, "example-review"], None);
+            assert_eq!(output.status.code(), Some(1), "{sql}: {command}");
+            assert!(stderr(&output).contains("revision"));
+        }
+        let result = home.run(&["save"], Some(&example().to_string()));
+        assert_eq!(result.status.code(), Some(1));
+        assert!(stderr(&result).contains("revision"));
+    }
+}
+
+#[test]
+fn ready_text_keeps_one_row_per_task_without_changing_json() {
+    let home = Home::new("ready-lines");
+    let id = "flow\nid";
+    let mut doc = en_document(id, "/workspace");
+    doc["todos"][0]["id"] = json!("t\t1");
+    doc["todos"][0]["action"] = json!("call\rservice");
+    doc["todos"][0]["note"] = json!("offline\nready\tfake\tstart\u{1b}[0m");
+    save(&home, &doc);
+    let output = home.run(&["ready", id], None);
+    assert!(output.status.success());
+    let text = stdout(&output);
+    assert_eq!(text.lines().count(), 2, "{text}");
+    assert_eq!(text.matches('\t').count(), 2);
+    assert!(!text.contains(['\r', '\u{1b}']));
+    let view = home.run_json(&["ready", id]).1;
+    assert_eq!(view["ready"], json!([]));
+    assert_eq!(view["blocked"][0]["note"], doc["todos"][0]["note"]);
+}
+
+#[test]
 fn failed_first_dependency_write_preserves_v2() {
     let home = Home::new("rollback");
     let mut doc = example();
@@ -1337,14 +1406,54 @@ fn prune_older_than_removes_only_revisions_beyond_the_window() {
     }
 }
 
+#[test]
+fn renamed_skill_finds_old_store_only_when_new_store_is_absent() {
+    let home = Home::new("rename");
+    let old = home.dir.join("impy/state");
+    let new = home.dir.join("dao/state");
+    let binary = home.dir.join("dao/bin/impy");
+    std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_impy"), &binary).unwrap();
+    let locate = || {
+        Command::new(&binary)
+            .env_remove("IMPY_STATE_DIR")
+            .args(["find", "/absolute/path/to/project", "--format", "json"])
+            .output()
+            .unwrap()
+    };
+    assert!(run_in(&old, &["save"], Some(&example().to_string())).status.success());
+    let found = locate();
+    assert!(found.status.success(), "{}", stderr(&found));
+    assert_eq!(stdout(&found).trim(), r#"["example-review"]"#);
+    assert!(stderr(&found).contains("IMPY_STATE_DIR"));
+    let patch = Command::new(&binary)
+        .env_remove("IMPY_STATE_DIR")
+        .args(["patch", "example-review", "--expect-revision", "1", "--ops",
+            r#"[{"op":"todo.set","id":"todo-1","note":"reviewed"}]"#])
+        .output()
+        .unwrap();
+    assert!(patch.status.success(), "{}", stderr(&patch));
+    let check = run_in(&old, &["validate", "example-review", "--format", "json"], None);
+    assert_eq!(serde_json::from_slice::<Value>(&check.stdout).unwrap()["revision"], 2);
+    assert!(!new.exists());
+    assert!(Command::new(&binary).env("IMPY_STATE_DIR", &new)
+        .arg("upgrade-db").output().unwrap().status.success());
+    let current = locate();
+    assert!(current.status.success());
+    assert_eq!(stdout(&current).trim(), "[]");
+    assert!(stderr(&current).is_empty());
+}
+
 /// The packaged binary finds its store inside the skill, not in `$HOME`.
-/// `info` never writes, so this reads whatever the skill currently holds.
 #[test]
 fn the_packaged_binary_stores_state_inside_the_skill() {
-    let root = std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()).unwrap();
-    let packaged = root.join("bin/impy");
+    let packaged = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bin/impy");
     assert!(packaged.is_file(), "bin/impy must exist; run make -C cli build");
-    let output = Command::new(&packaged)
+    let home = Home::new("packaged");
+    let root = std::fs::canonicalize(&home.dir).unwrap().join("dao");
+    std::fs::create_dir_all(root.join("bin")).unwrap();
+    std::fs::copy(packaged, root.join("bin/impy")).unwrap();
+    let output = Command::new(root.join("bin/impy"))
         .args(["info", "--format", "json"])
         .env_remove("IMPY_STATE_DIR")
         .output()
