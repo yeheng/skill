@@ -8,9 +8,15 @@ Operational detail for authorized modifications. Scope, structure standards, evi
 - For high-risk changes to a public contract, shared data, concurrency, or compatibility, review a packet containing the diff, acceptance criteria, and baseline. Use a subagent only under the rule in [plan.md](plan.md); give it the packet and necessary raw inputs. Otherwise check the packet in the current session and report that limitation. An objection needs a reachable trigger and evidence before it changes the deliverable.
 - Compare post-change checks against the baseline and inspect the final diff. For documentation or skill edits, check structure, references, and instruction consistency; structural success does not prove behavioral reliability.
 
+## 故障定位与复验
+
+- 按当前角色的证据要求，先确定能识别用户所述症状的检查。保留原始场景，逐项缩减输入、配置或调用链，每次确认仍是同一故障。用实验区分假设时，先说明预期变化，尽量一次只改一个变量。
+- 偶发故障先提高复现率，再在相同条件下比较修复前后的失败次数和总次数。性能问题先测基线，再用相同负载和指标复测。
+- 修复后复验最小复现和原始场景。按角色规则采用替代证据时，重新核对因果链。再跑相关检查，保留回归覆盖，说明仍未验证的部分。
+
 # Verification and Closure
 
-- Bug fixes follow the active role’s evidence threshold. Recheck the original failure or the causal evidence accepted by that role, then affected checks. Retain regression coverage and explain residual uncertainty.
+- Check boundary mocks against a real response, documented contract or contract test, including relevant errors and side effects. Exercise the changed behavior through the real call path when a mock would bypass it.
 - Test observable behavior through the interface and call path that expose it. Derive expected results independently from requirements, known-good examples, or worked calculations rather than duplicating the implementation. Validation changes cover valid, invalid, and boundary inputs plus critical failure paths; refactoring compares behavior before and after the change.
 - Check each acceptance criterion against the deliverable and its verification evidence. Externally blocked work stays incomplete: record its blocker and resumption requirements.
 - Review the final diff for reachable regressions, compatibility and unintended scope. Fix introduced blockers and confirmed defects within authorization, rerun affected checks and report optional improvements separately.

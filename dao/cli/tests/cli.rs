@@ -666,29 +666,154 @@ fn relative_workspaces_are_bound_on_save_and_legacy_ones_can_be_rebound() {
 }
 
 #[test]
+fn failed_first_dependency_write_preserves_v2() {
+    let home = Home::new("rollback");
+    let mut doc = example();
+    save(&home, &doc);
+    home.open().execute_batch(
+        "CREATE TRIGGER fail_insert BEFORE INSERT ON todo
+         BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;"
+    ).unwrap();
+    doc["todos"][1]["depends_on"] = json!(["todo-1"]);
+    let result = home.run(&["save"], Some(&doc.to_string()));
+    assert_eq!(result.status.code(), Some(5));
+    assert!(stderr(&result).contains("simulated failure"));
+    assert_eq!(home.run_json(&["info"]).1["schema_version"], 2);
+    assert_eq!(home.run_json(&["show", "example-review"]).1, example());
+    home.open().execute_batch("DROP TRIGGER fail_insert").unwrap();
+    save(&home, &doc);
+    assert_eq!(home.run_json(&["ready", "example-review"]).1["revision"], 2);
+}
+
+#[test]
+fn dependencies_roundtrip_and_ready_is_read_only() {
+    let home = Home::new("ready");
+    let id = "example-review";
+    assert_eq!(home.run(&["ready", id], None).status.code(), Some(2));
+    assert!(!home.db().exists());
+    save(&home, &example());
+    assert_eq!(home.run_json(&["ready", id]).1["ready"].as_array().unwrap().len(), 2);
+    assert_eq!(home.run_json(&["info"]).1["schema_version"], 2);
+
+    let ops = json!([
+        {"op":"todo.set","id":"todo-2","depends_on":["todo-1","mail"]},
+        {"op":"todo.add","id":"mail","action":"check mail","acceptance":"sent",
+         "depends_on":["todo-1"],"status":"blocked","note":"offline"}
+    ]);
+    let patch = home.run_json(&["patch", id, "--expect-revision", "1", "--ops", &ops.to_string()]).1;
+    assert!(patch["change"].as_str().unwrap().contains("dependencies edited: todo-2"));
+    assert_eq!(home.run_json(&["info"]).1["schema_version"], 3);
+    assert_eq!(home.run_json(&["upgrade-db"]).1["schema_version"], 3);
+    assert_eq!(home.run_json(&["show", id, "--revision", "1"]).1, example());
+    let current = home.run_json(&["show", id]).1;
+    assert_eq!(current["todos"][3]["depends_on"], json!(["todo-1"]));
+    assert_eq!(current, home.run_json(&["show", id, "--revision", "2"]).1);
+    let view = home.run_json(&["ready", id]).1;
+    assert_eq!(view["revision"], 2);
+    assert_eq!(view["ready"].as_array().unwrap().len(), 1);
+    assert_eq!(view["ready"][0]["id"], "todo-3");
+    assert_eq!(view["running"][0]["id"], "todo-1");
+    assert_eq!(view["waiting"][0]["waiting_for"], json!(["todo-1","mail"]));
+    assert_eq!(view["blocked"][0]["note"], "offline");
+    assert!(stdout(&home.run(&["ready", id], None)).contains("waiting for todo-1, mail"));
+
+    let ops = json!([
+        {"op":"todo.set","id":"mail","status":"completed","note":"sent"},
+        {"op":"todo.set","id":"todo-1","status":"completed","note":"checked"}
+    ]);
+    home.run_json(&["patch", id, "--expect-revision", "2", "--ops", &ops.to_string()]);
+    let view = home.run_json(&["ready", id]).1;
+    assert_eq!(view["ready"][0]["id"], "todo-2");
+    assert_eq!(view["waiting"], json!([]));
+    let mut stale = home.run_json(&["show", id]).1;
+    stale["next_action"] = json!("todo-1");
+    let result = home.run(&["validate", "--doc"], Some(&stale.to_string()));
+    assert!(result.status.success() && stderr(&result).contains("next_action names a finished todo"));
+    let clear = r#"[{"op":"todo.set","id":"todo-2","depends_on":[]}]"#;
+    home.run_json(&["patch", id, "--expect-revision", "3", "--ops", clear]);
+    assert!(home.run_json(&["show", id]).1["todos"][1].get("depends_on").is_none());
+    let mut cancelled = example();
+    cancelled["status"] = json!("cancelled");
+    cancelled["next_action"] = Value::Null;
+    save(&home, &cancelled);
+    let view = home.run_json(&["ready", id]).1;
+    assert_eq!(view["ready"], json!([]));
+    assert_eq!(view["running"], json!([]));
+}
+
+#[test]
+fn dependency_validation_is_atomic_and_reopening_checks_descendants() {
+    let home = Home::new("graph");
+    let id = "example-review";
+    let mut doc = example();
+    doc["todos"][1]["depends_on"] = json!(["todo-1"]);
+    doc["todos"][2]["depends_on"] = json!(["todo-2"]);
+    for (index, deps, reason) in [
+        (0, json!(["missing"]), "unknown dependency"),
+        (0, json!(["todo-1"]), "itself"),
+        (1, json!(["todo-1","todo-1"]), "duplicate dependency"),
+        (0, json!(["todo-3"]), "cycle"),
+        (0, Value::Null, "invalid type"),
+    ] {
+        let mut bad = doc.clone();
+        bad["todos"][index]["depends_on"] = deps;
+        let result = home.run(&["save"], Some(&bad.to_string()));
+        assert_eq!(result.status.code(), Some(1));
+        assert!(stderr(&result).contains(reason), "{}", stderr(&result));
+    }
+    assert!(!home.db().exists());
+    doc["todos"][0]["status"] = json!("skipped");
+    doc["todos"][0]["note"] = json!("no longer needed");
+    save(&home, &doc);
+    assert_eq!(home.run_json(&["ready", id]).1["ready"], json!([]));
+    for op in [
+        json!({"op":"todo.set","id":"todo-2","status":"running"}),
+        json!({"op":"todo.set","id":"todo-2","depends_on":null}),
+    ] {
+        let result = home.run(&["patch", id, "--expect-revision", "1", "--ops", &json!([op]).to_string()], None);
+        assert_eq!(result.status.code(), Some(1));
+    }
+    assert_eq!(home.run_json(&["ready", id]).1["revision"], 1);
+    save(&home, &completed(doc));
+    let mut ops = json!([
+        {"op":"workflow.status","value":"running"},
+        {"op":"next_action","value":"todo-1"},
+        {"op":"todo.set","id":"todo-1","status":"pending"}
+    ]);
+    let result = home.run(&["patch", id, "--expect-revision", "2", "--ops", &ops.to_string()], None);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(stderr(&result).contains("todo-2, todo-3"));
+    for task in ["todo-2", "todo-3"] {
+        ops.as_array_mut().unwrap().push(json!({"op":"todo.set","id":task,"status":"pending"}));
+    }
+    home.run_json(&["patch", id, "--expect-revision", "2", "--ops", &ops.to_string()]);
+    assert_eq!(home.run_json(&["ready", id]).1["ready"][0]["id"], "todo-1");
+}
+
+#[test]
 fn unknown_schema_versions_are_reported_not_touched() {
     let home = Home::new("versions");
     build_v1(&home);
     let conn = home.open();
-    conn.pragma_update(None, "user_version", 3).unwrap();
+    conn.pragma_update(None, "user_version", 4).unwrap();
     drop(conn);
 
     let (_, info) = home.run_json(&["info"]);
-    assert_eq!(info["schema_version"], 3);
+    assert_eq!(info["schema_version"], 4);
     assert_eq!(info["counts"]["revisions"], Value::Null);
 
     let save = home.run(&["save"], Some(&example().to_string()));
     assert_eq!(save.status.code(), Some(4), "{}", stderr(&save));
-    assert!(stderr(&save).contains("unsupported checkpoint version 3"));
+    assert!(stderr(&save).contains("unsupported checkpoint version 4"));
     for args in [vec!["search", "x"], vec!["upgrade-db"]] {
         let output = home.run(&args, None);
         assert_eq!(output.status.code(), Some(4), "{args:?}");
-        assert!(stderr(&output).contains("unsupported checkpoint version 3"), "{args:?}");
+        assert!(stderr(&output).contains("unsupported checkpoint version 4"), "{args:?}");
     }
     let conn = home.open();
     assert_eq!(
         conn.query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0)).unwrap(),
-        3
+        4
     );
 }
 
@@ -831,8 +956,10 @@ fn typed_model_matches_the_documented_schema() {
     assert_eq!(schema["properties"]["todos"]["minItems"], 1);
 
     let item = &schema["properties"]["todos"]["items"];
-    let todo_fields = sorted(strings(&item["required"]));
-    assert_eq!(todo_fields, sorted(keys(&item["properties"])));
+    let mut todo_fields = strings(&item["required"]);
+    todo_fields.push("depends_on".into());
+    assert_eq!(sorted(todo_fields), sorted(keys(&item["properties"])));
+    assert_eq!(item["properties"]["depends_on"]["uniqueItems"], true);
     assert_eq!(item["additionalProperties"], false);
     assert_eq!(item["properties"]["status"]["enum"], json!(["pending", "running", "completed", "blocked", "skipped"]));
     for (pointer, minimum) in [

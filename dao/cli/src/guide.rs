@@ -7,6 +7,8 @@ The default store is <skill-root>/state/workflow.sqlite3. The skill root is the 
 `bin` directory that holds this binary. Use `IMPY_STATE_DIR` to keep state in a private directory
 outside a replaceable installation. `impy info` prints the resolved path, version and counts.
 Exit code 4 reports an unsupported schema. Use `impy upgrade-db` for version 1.
+The first write with dependencies upgrades v2 to v3 in the same transaction. Older CLIs
+cannot use v3. Update all writers first and keep a consistent backup if rollback is needed.
 
 Save the plan before executing it and record results as each todo changes:
 
@@ -17,6 +19,7 @@ Save the plan before executing it and record results as each todo changes:
                                             `impy show ID` prints
   impy validate ID | impy validate --doc [FILE]    check before a final save and before resuming
   impy show ID [--revision N]               show the document with its revision header
+  impy ready ID [--format json]             read validated tasks grouped by availability
   impy find WORKSPACE | impy list | impy search "text"    locate a previous workflow
   impy migrate FILE                         import one legacy JSON document
 
@@ -39,18 +42,28 @@ Older relative paths remain accessible by workflow id. To bind one to a workspac
 owner, put that workspace's absolute path in the document, and save against the shown revision.
 Workspace-scoped queries exclude these legacy entries until they have been bound.
 
-Document: one JSON object, parsed strictly. Unknown fields are rejected, and every listed field
-must be present, including the null ones.
+Document: one JSON object, parsed strictly. Unknown fields are rejected. The following fields
+are required, including the null ones.
 
   workflow_id, goal, workspace    non-empty strings; use the absolute workspace path
   status                          running | blocked | interrupted | completed | cancelled
   created_at, updated_at          RFC 3339 with a timezone, for example 2026-12-11T09:30:00+08:00
   baseline, constraints           arrays of non-empty strings; both may be empty
-  next_action                     a string, or null when the workflow is completed or cancelled
+  next_action                     a string, or null when the workflow is completed or cancelled.
+                                  An exact match for a finished todo ID raises a warning.
   todos                           at least one; each has id, action, status, acceptance, updated_at, note
   todo.status                     pending | running | completed | blocked | skipped
   todo.note                       a string or null; required and non-empty once the todo is
                                   completed, blocked or skipped
+
+Optionally give a todo "depends_on":["todo-1","todo-2"] for direct prerequisites in this
+workflow. Missing or [] means independent. IDs must exist and be distinct, with no self
+links or cycles. Only completed prerequisites allow running or completed work. A skipped
+prerequisite still blocks dependents until you explicitly revise their dependencies.
+
+`ready` lists pending tasks with satisfied dependencies as ready, other pending tasks as
+waiting with unmet IDs, and blocked and running tasks separately. Terminal workflows have
+no available tasks. This command never starts work or changes workflow status.
 
 The full schema is references/workflow.schema.json. A minimal document:
 
@@ -68,6 +81,11 @@ Patch operations are a JSON array applied in order; a stale --expect-revision ex
 
 Other operations include todo.add, which accepts id, action, acceptance, and an optional after id.
 todo.set leaves omitted fields alone, accepts null to clear a note, and defaults updated_at to now.
+Both accept depends_on. Use [] to clear it. Order in the list does not imply a dependency.
+Reopen invalidated running or completed descendants in the same patch as their prerequisite,
+then recheck them. For example, to add a dependency to a pending task:
+
+  [{"op":"todo.set","id":"todo-2","depends_on":["todo-1"]}]
 
 The validator rejects empty required strings, duplicate todo ids, a completed workflow with
 unresolved todos, a terminal workflow that still has a next_action, an unfinished workflow

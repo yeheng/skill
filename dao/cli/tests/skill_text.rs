@@ -136,6 +136,8 @@ fn the_skill_calls_the_rust_store_and_keeps_no_python() {
         "impy validate",
         "impy show",
         "impy find",
+        "impy ready",
+        "depends_on",
         "state/workflow.sqlite3",
         "IMPY_STATE_DIR",
         "Exit codes",

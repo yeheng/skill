@@ -4,6 +4,12 @@
 
 本文件合并了乐子与波子两份来源记录，用于修改本技能时核对来源、许可证和设计取舍。普通开发、调试、重构和审查不读本文件。正文里的规则以 `SKILL.md` 为准。这里不重复那些规则，也不收录上游技能正文。事实与判断分开写。
 
+## 工作流与验证（2026-12-26）
+
+同一版本的 [grill-me](https://github.com/mattpocock/skills/blob/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/productivity/grill-me/SKILL.md) 与 [grilling](https://github.com/mattpocock/skills/blob/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/productivity/grilling/SKILL.md) 提供按决策依赖分轮提问的思路。两角色共享追问指南，保留用户结束讨论和授权执行的选择。
+
+对照 [mattpocock/skills](https://github.com/mattpocock/skills/tree/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills)（MIT）的 writing-for-agents、to-tickets、wayfinder、diagnosing-bugs、tdd、code-review、handoff 和 retro。借鉴按场景加载、按行为拆解、依赖与未知分开处理、原场景复验、模拟契约核对和按失败原因改进评测。工作流由模型按需选择，沿用双角色证据要求和现有存储格式。
+
 ## 乐子的来源
 
 The five analysis layers in [analysis.md](analysis.md) and the `[Core Judgment]` / `[Taste Rating]` sections in [review.md](review.md) come from the publicly circulated Linus Torvalds review prompts, for example <https://gist.github.com/srijanshukla18/3fffcc32189bed21fa4883b407d80d26> and its Chinese variants, which use the same layers and a 品味评分 of 好品味 / 凑合 / 垃圾.

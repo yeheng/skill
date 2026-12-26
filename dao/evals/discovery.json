@@ -1,6 +1,27 @@
 {
   "cases": [
     {
+      "id": "grill-me",
+      "prompt": "Grill me on my export design.",
+      "expected_activation": true,
+      "expected_role": "youwei",
+      "expected_guides": ["roles/youwei.md", "grilling.md"]
+    },
+    {
+      "id": "wuwei-grilling",
+      "prompt": "无为，深度追问我，帮我把导出需求问清楚。",
+      "expected_activation": true,
+      "expected_role": "wuwei",
+      "expected_guides": ["roles/wuwei.md", "grilling.md"]
+    },
+    {
+      "id": "quoted-grill-me",
+      "prompt": "把英语短语 “grill me” 翻译成中文。",
+      "expected_activation": false,
+      "expected_role": null,
+      "expected_guides": []
+    },
+    {
       "id": "wuwei-fix",
       "prompt": "Wuwei，修复这个函数。",
       "expected_activation": true,

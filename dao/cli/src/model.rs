@@ -101,6 +101,8 @@ impl TodoStatus {
 #[serde(deny_unknown_fields)]
 pub struct Todo {
     pub id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub depends_on: Vec<String>,
     pub action: String,
     pub status: TodoStatus,
     pub acceptance: String,
@@ -130,7 +132,7 @@ pub fn parse_document(text: &str) -> Result<Document, String> {
     parse_value(value)
 }
 
-/// Strict parse: every documented field must be present, unknown fields are
+/// Strict parse: every required field must be present, unknown fields are
 /// rejected, types and enum values must match exactly.
 pub fn parse_value(value: serde_json::Value) -> Result<Document, String> {
     let object = value
@@ -233,14 +235,14 @@ pub fn validate(document: &Document, strictness: Strictness, now: OffsetDateTime
         return Err("workflow.todos: empty list".to_string());
     }
 
-    let mut ids: HashSet<&str> = HashSet::new();
+    let mut ids = HashMap::new();
     let mut todo_times = Vec::with_capacity(document.todos.len());
     for (index, todo) in document.todos.iter().enumerate() {
         let path = format!("workflow.todos[{index}]");
         if todo.id.is_empty() || todo.action.is_empty() || todo.acceptance.is_empty() {
             return Err(format!("{path}: empty string"));
         }
-        if !ids.insert(todo.id.as_str()) {
+        if ids.insert(todo.id.as_str(), index).is_some() {
             return Err("duplicate todo IDs".to_string());
         }
         if todo.status.is_closed() && todo.note.as_deref().unwrap_or("").trim().is_empty() {
@@ -312,6 +314,12 @@ pub fn validate(document: &Document, strictness: Strictness, now: OffsetDateTime
         }
         Ok(())
     })?;
+    validate_dependencies(&document.todos, &ids)?;
+    if let Some(index) = document.next_action.as_deref().and_then(|id| ids.get(id))
+        && matches!(document.todos[*index].status, TodoStatus::Completed | TodoStatus::Skipped)
+    {
+        warnings.push("next_action names a finished todo; check the next step".to_string());
+    }
     let mut times = vec![(String::from("workflow.updated_at"), updated)];
     times.extend(todo_times);
     for (path, time) in times {
@@ -321,6 +329,61 @@ pub fn validate(document: &Document, strictness: Strictness, now: OffsetDateTime
     }
 
     Ok(Report { warnings })
+}
+
+fn validate_dependencies(todos: &[Todo], ids: &HashMap<&str, usize>) -> Result<(), String> {
+    if todos.iter().all(|todo| todo.depends_on.is_empty()) {
+        return Ok(());
+    }
+    let mut children = vec![Vec::new(); todos.len()];
+    let mut remaining = Vec::new();
+    let mut roots = Vec::new();
+    for (i, todo) in todos.iter().enumerate() {
+        let mut seen = HashSet::new();
+        for id in &todo.depends_on {
+            let Some(&parent) = ids.get(id.as_str()) else {
+                return Err(format!("todo {}: unknown dependency {id}", todo.id));
+            };
+            if parent == i {
+                return Err(format!("todo {id} depends on itself"));
+            }
+            if !seen.insert(parent) {
+                return Err(format!("todo {}: duplicate dependency {id}", todo.id));
+            }
+            children[parent].push(i);
+        }
+        remaining.push(seen.len());
+        if seen.is_empty() {
+            roots.push(i);
+        }
+    }
+
+    // Propagate invalidation through completed descendants when a prerequisite reopens.
+    let mut unmet = vec![false; todos.len()];
+    while let Some(i) = roots.pop() {
+        let invalid = unmet[i] || todos[i].status != TodoStatus::Completed;
+        for &child in &children[i] {
+            unmet[child] |= invalid;
+            remaining[child] -= 1;
+            if remaining[child] == 0 {
+                roots.push(child);
+            }
+        }
+    }
+    if remaining.iter().any(|&n| n != 0) {
+        return Err("cycle in todo dependencies".to_string());
+    }
+    let affected: Vec<_> = todos.iter().zip(unmet)
+        .filter(|(todo, waiting)| *waiting && matches!(todo.status, TodoStatus::Running | TodoStatus::Completed))
+        .map(|(todo, _)| todo.id.as_str())
+        .collect();
+    if !affected.is_empty() {
+        return Err(format!(
+            "unmet dependencies for running or completed todos: {}. Reopen affected work in the same update",
+            id_list(&affected)
+        ));
+    }
+    Ok(())
 }
 
 /// Visits every free-text field except the timestamps.
@@ -343,6 +406,9 @@ fn check_strings(
     for (index, todo) in document.todos.iter().enumerate() {
         let path = format!("workflow.todos[{index}]");
         visit(&todo.id, &format!("{path}.id"))?;
+        for dependency in &todo.depends_on {
+            visit(dependency, &format!("{path}.depends_on"))?;
+        }
         visit(&todo.action, &format!("{path}.action"))?;
         visit(&todo.acceptance, &format!("{path}.acceptance"))?;
         if let Some(note) = &todo.note {
@@ -621,6 +687,7 @@ fn summarize(previous: &Document, next: &Document, transitions: &[Transition]) -
     let before: HashMap<&str, &Todo> = previous.todos.iter().map(|todo| (todo.id.as_str(), todo)).collect();
     let mut acceptance = Vec::new();
     let mut action = Vec::new();
+    let mut dependencies = Vec::new();
     for todo in &next.todos {
         if let Some(old) = before.get(todo.id.as_str()) {
             if old.acceptance != todo.acceptance {
@@ -629,6 +696,9 @@ fn summarize(previous: &Document, next: &Document, transitions: &[Transition]) -
             if old.action != todo.action {
                 action.push(todo.id.as_str());
             }
+            if old.depends_on != todo.depends_on {
+                dependencies.push(todo.id.as_str());
+            }
         }
     }
     if !acceptance.is_empty() {
@@ -636,6 +706,9 @@ fn summarize(previous: &Document, next: &Document, transitions: &[Transition]) -
     }
     if !action.is_empty() {
         parts.push(format!("action edited: {}", id_list(&action)));
+    }
+    if !dependencies.is_empty() {
+        parts.push(format!("dependencies edited: {}", id_list(&dependencies)));
     }
     let text = parts.join("; ");
     match text.char_indices().nth(CHANGE_LIMIT_CHARS) {
@@ -697,7 +770,7 @@ pub fn parse_window(text: &str) -> Result<time::Duration, String> {
     Ok(time::Duration::hours(amount * hours))
 }
 
-fn double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+fn present<'de, T, D>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     T: serde::Deserialize<'de>,
     D: serde::Deserializer<'de>,
@@ -712,6 +785,8 @@ where
 #[serde(deny_unknown_fields)]
 pub struct TodoSet {
     pub id: String,
+    #[serde(default, deserialize_with = "present")]
+    pub depends_on: Option<Vec<String>>,
     #[serde(default)]
     pub status: Option<TodoStatus>,
     #[serde(default)]
@@ -719,7 +794,7 @@ pub struct TodoSet {
     #[serde(default)]
     pub acceptance: Option<String>,
     /// Absent leaves the note alone; present with null clears it.
-    #[serde(default, deserialize_with = "double_option")]
+    #[serde(default, deserialize_with = "present")]
     pub note: Option<Option<String>>,
     /// Defaults to the clock of the `impy` process.
     #[serde(default)]
@@ -730,6 +805,8 @@ pub struct TodoSet {
 #[serde(deny_unknown_fields)]
 pub struct TodoAdd {
     pub id: String,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
     pub action: String,
     pub acceptance: String,
     #[serde(default = "pending_status")]
@@ -790,6 +867,7 @@ pub fn parse_ops(text: &str) -> Result<Vec<Op>, String> {
                 "todo.set" => {
                     let set: TodoSet = serde_json::from_value(fields).map_err(describe)?;
                     if set.status.is_none()
+                        && set.depends_on.is_none()
                         && set.action.is_none()
                         && set.acceptance.is_none()
                         && set.note.is_none()
@@ -839,6 +917,9 @@ pub fn apply_ops(document: &Document, ops: &[Op], now: OffsetDateTime) -> Result
                 if let Some(status) = set.status {
                     todo.status = status;
                 }
+                if let Some(dependencies) = &set.depends_on {
+                    todo.depends_on.clone_from(dependencies);
+                }
                 if let Some(action) = &set.action {
                     todo.action = action.clone();
                 }
@@ -874,6 +955,7 @@ pub fn apply_ops(document: &Document, ops: &[Op], now: OffsetDateTime) -> Result
                     position,
                     Todo {
                         id: add.id.clone(),
+                        depends_on: add.depends_on.clone(),
                         action: add.action.clone(),
                         status: add.status,
                         acceptance: add.acceptance.clone(),
@@ -940,6 +1022,7 @@ mod tests {
     fn todo(id: &str, status: TodoStatus, note: Option<&str>) -> Todo {
         Todo {
             id: id.to_string(),
+            depends_on: vec![],
             action: format!("do {id}"),
             status,
             acceptance: "checked".to_string(),
@@ -1174,6 +1257,7 @@ mod tests {
             ops[0],
             Op::TodoSet(TodoSet {
                 id: "t2".to_string(),
+                depends_on: None,
                 status: Some(TodoStatus::Completed),
                 action: None,
                 acceptance: None,

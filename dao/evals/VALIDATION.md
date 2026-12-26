@@ -26,12 +26,15 @@ Send optional `followups` one at a time after the preceding reply. Preserve cont
 - Review execution traces as well as final answers. Separate environment failures from skill failures; neither justifies a claim that unverified behavior passed.
 - Repeat trials before claiming consistency or improvement. A small single-trial suite is a smoke check, not a statistical benchmark. Report per-case results, variability, quality/cost tradeoffs, and untested capabilities.
 - Change skill rules based on explicit user requirements, demonstrated failures, or evaluation evidence. Rerun affected cases and relevant regressions after changes; use held-out cases to check generalization. Do not keep adding instructions when a narrower correction suffices.
+- Trace a failure to the first missed step. If a guide went unread, check its trigger. Prefer an existing automated check for mechanical errors. Test whether a rule changes behavior before expanding it.
 
 ## Discovery and Loading
 
 Use `discovery.json` for selection-stage cases. Submit them as ordinary user requests in the target host, without an explicit skill attachment or the activation expectations. Verify the catalog includes one Dao and capture activation, the selected role and actual reference reads. Each case names `expected_activation`, `expected_role` and `expected_guides`; `expected_role` is null when the skill must not activate and `both` when both roles are requested. Name-only greetings load no guides. Run execution cases separately with raw fixtures. Judge extra guides by the phase that needed them; simple tasks need no phase guide. Report routing errors and unnecessary loading separately from task correctness. Label catalog-only selector runs as simulations. Treat missing activation and read traces as unmeasured.
 
 ## Checkpoint Store
+
+Run `workflow-unprompted` and `workflow-discretion` in separate fresh contexts with identical fixtures and permissions. Record guide reads, writes and their timing separately from review accuracy. Only the prompted case asks for a rationale. If there is no write, leave the reason unknown unless stated. Check explicit opt-out with `plan-dependencies` and explicit use with `blocked-closure`.
 
 Use the Rust CLI in `bin/impy` for checkpoint operations, including `impy upgrade-db` for a v1 database and `impy migrate FILE` for a legacy JSON document. The default database is `<skill-root>/state/workflow.sqlite3`. Point `IMPY_STATE_DIR` at an isolated directory during an evaluation.
 

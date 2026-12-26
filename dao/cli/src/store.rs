@@ -15,6 +15,7 @@ use std::time::Duration;
 use time::OffsetDateTime;
 
 pub const SCHEMA_V2: i64 = 2;
+pub const SCHEMA_V3: i64 = 3;
 
 /// `change` value of the revision created for each workflow by the v1 → v2 upgrade.
 pub const IMPORT_CHANGE: &str = "imported from v1";
@@ -152,7 +153,7 @@ pub fn open_write_v2() -> Result<Db, AppError> {
     let mut db = open_write()?;
     match user_version(&db.conn)? {
         0 => initialize(&mut db)?,
-        SCHEMA_V2 => set_wal(&db.conn),
+        SCHEMA_V2 | SCHEMA_V3 => set_wal(&db.conn),
         version => return Err(schema_error(&db.path, version)),
     }
     Ok(db)
@@ -162,7 +163,7 @@ pub fn open_read_v2() -> Result<Option<Db>, AppError> {
     let Some(db) = open_read()? else { return Ok(None) };
     match user_version(&db.conn)? {
         0 => Ok(None),
-        SCHEMA_V2 => Ok(Some(db)),
+        SCHEMA_V2 | SCHEMA_V3 => Ok(Some(db)),
         version => Err(schema_error(&db.path, version)),
     }
 }
@@ -187,7 +188,7 @@ fn initialize(db: &mut Db) -> Result<(), AppError> {
             tx.execute_batch(V2_DDL)?;
             tx.pragma_update(None, "user_version", SCHEMA_V2)?;
         }
-        SCHEMA_V2 => {}
+        SCHEMA_V2 | SCHEMA_V3 => {}
         version => return Err(schema_error(&db.path, version)),
     }
     tx.commit()?;
@@ -197,7 +198,7 @@ fn initialize(db: &mut Db) -> Result<(), AppError> {
 
 pub enum Upgrade {
     Initialized,
-    AlreadyV2,
+    AlreadyCurrent(i64),
     Upgraded {
         workflows: usize,
         backup: Option<PathBuf>,
@@ -213,7 +214,7 @@ pub fn upgrade(no_backup: bool) -> Result<(PathBuf, Upgrade), AppError> {
             initialize(&mut db)?;
             return Ok((db.path.clone(), Upgrade::Initialized));
         }
-        SCHEMA_V2 => return Ok((db.path.clone(), Upgrade::AlreadyV2)),
+        version @ (SCHEMA_V2 | SCHEMA_V3) => return Ok((db.path.clone(), Upgrade::AlreadyCurrent(version))),
         1 => {}
         other => {
             return Err(AppError::UnsupportedSchema(format!(
@@ -369,10 +370,11 @@ pub fn read_snapshot(conn: &Connection, id: &str) -> Result<Option<Document>, Ap
             .collect::<rusqlite::Result<Vec<String>>>()?
     };
     let todos = {
-        let mut statement = conn.prepare(
-            "SELECT id, action, status, acceptance, updated_at, note
-             FROM todo WHERE workflow_id=?1 ORDER BY position",
-        )?;
+        let deps = if user_version(conn)? == SCHEMA_V3 { "depends_on" } else { "'[]'" };
+        let mut statement = conn.prepare(&format!(
+            "SELECT id, action, status, acceptance, updated_at, note, {deps}
+             FROM todo WHERE workflow_id=?1 ORDER BY position"
+        ))?;
         statement
             .query_map([id], |row| {
                 Ok((
@@ -382,15 +384,18 @@ pub fn read_snapshot(conn: &Connection, id: &str) -> Result<Option<Document>, Ap
                     row.get::<_, String>(3)?,
                     row.get::<_, String>(4)?,
                     row.get::<_, Option<String>>(5)?,
+                    row.get::<_, String>(6)?,
                 ))
             })?
-            .collect::<rusqlite::Result<Vec<(String, String, String, String, String, Option<String>)>>>()?
+            .collect::<rusqlite::Result<Vec<_>>>()?
     };
     let todos = todos
         .into_iter()
-        .map(|(id, action, status, acceptance, updated_at, note)| {
+        .map(|(id, action, status, acceptance, updated_at, note, deps)| {
             Ok(model::Todo {
                 id,
+                depends_on: serde_json::from_str(&deps)
+                    .map_err(|e| AppError::Io(format!("invalid stored dependencies: {e}")))?,
                 action,
                 status: status.parse().map_err(bad_status)?,
                 acceptance,
@@ -514,6 +519,11 @@ fn write_revision(
     let text = model::search_text(document);
     let saved_at = model::stamp(now);
     let delta = model::diff(previous, document);
+    // Upgrade atomically with the first edge so old clients cannot silently drop dependencies.
+    if document.todos.iter().any(|t| !t.depends_on.is_empty()) && user_version(tx)? == SCHEMA_V2 {
+        tx.execute_batch(include_str!("../migrations/0003_dependencies.sql"))?;
+        tx.pragma_update(None, "user_version", SCHEMA_V3)?;
+    }
     tx.execute("DELETE FROM todo WHERE workflow_id=?1", [id])?;
     tx.execute("DELETE FROM baseline WHERE workflow_id=?1", [id])?;
     tx.execute("DELETE FROM constraint_item WHERE workflow_id=?1", [id])?;
@@ -563,6 +573,12 @@ fn write_revision(
                 todo.note
             ],
         )?;
+        if !todo.depends_on.is_empty() {
+            tx.execute(
+                "UPDATE todo SET depends_on=?3 WHERE workflow_id=?1 AND position=?2",
+                params![id, position as i64, serde_json::to_string(&todo.depends_on).map_err(|e| invalid(e.to_string()))?],
+            )?;
+        }
     }
     tx.execute(
         "INSERT INTO workflow_revision(workflow_id, revision, skill_version, saved_at, document, search_text, change)
@@ -1247,13 +1263,13 @@ pub fn list(conn: &Connection, filters: &ListFilters<'_>, limit: usize) -> Resul
 /// Row counts for `info`. Only tables this build knows are counted, so an
 /// unknown future schema still reports its version instead of failing.
 pub fn counts(conn: &Connection, version: i64) -> Result<(Option<i64>, Option<i64>, Option<i64>), AppError> {
-    if version != 1 && version != SCHEMA_V2 {
+    if !matches!(version, 1 | SCHEMA_V2 | SCHEMA_V3) {
         return Ok((None, None, None));
     }
     let workflows = Some(conn.query_row("SELECT count(*) FROM workflow", [], |row| row.get::<_, i64>(0))?);
     let mut revisions = None;
     let mut transitions = None;
-    if version == SCHEMA_V2 {
+    if matches!(version, SCHEMA_V2 | SCHEMA_V3) {
         revisions = Some(conn.query_row(
             "SELECT count(*) FROM workflow_revision",
             [],

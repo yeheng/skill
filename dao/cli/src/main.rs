@@ -1,6 +1,6 @@
 //! `impy`: the Dao skill's checkpoint store.
 //!
-//! Checkpoints live in <skill-root>/state/workflow.sqlite3 (schema v2). Every
+//! Checkpoints live in <skill-root>/state/workflow.sqlite3 (schema v2/v3). Every
 //! save appends a complete revision, todo status changes are recorded as
 //! transitions, and the text of every revision is indexed for `search`.
 //!
@@ -14,8 +14,9 @@ mod store;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use error::AppError;
-use model::WorkflowStatus;
+use model::{TodoStatus, WorkflowStatus};
 use serde_json::json;
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -59,6 +60,8 @@ enum Command {
     Guide,
     /// Print the ids of checkpoints whose workspace resolves to WORKSPACE
     Find { workspace: PathBuf },
+    /// List ready, waiting, externally blocked and running tasks without changing them
+    Ready { workflow_id: String },
     /// Print a checkpoint as the canonical JSON document
     Show {
         workflow_id: String,
@@ -272,10 +275,68 @@ fn print_header(meta: &store::RevisionMeta) {
     );
 }
 
+fn print_ready(document: &model::Document, revision: i64, json: bool) {
+    let completed: HashSet<_> = document.todos.iter()
+        .filter(|t| t.status == TodoStatus::Completed)
+        .map(|t| &t.id)
+        .collect();
+    let mut ready = Vec::new();
+    let mut waiting = Vec::new();
+    let mut blocked = Vec::new();
+    let mut running = Vec::new();
+    if !json {
+        println!("{} ({}), revision {revision}", document.workflow_id, document.status);
+    }
+    let tasks = if document.status.is_terminal() { &[][..] } else { &document.todos[..] };
+    for task in tasks {
+        let unmet: Vec<_> = task.depends_on.iter()
+            .filter(|id| !completed.contains(id))
+            .map(String::as_str)
+            .collect();
+        let (group, rows) = match task.status {
+            TodoStatus::Pending if unmet.is_empty() => ("ready", &mut ready),
+            TodoStatus::Pending => ("waiting", &mut waiting),
+            TodoStatus::Blocked => ("blocked", &mut blocked),
+            TodoStatus::Running => ("running", &mut running),
+            TodoStatus::Completed | TodoStatus::Skipped => continue,
+        };
+        if json {
+            rows.push(json!({
+                "id": task.id, "action": task.action, "waiting_for": unmet, "note": task.note
+            }));
+        } else {
+            print!("{group}\t{}\t{}", task.id, task.action);
+            if !unmet.is_empty() {
+                print!(" (waiting for {})", unmet.join(", "));
+            }
+            if let Some(reason) = task.note.as_ref().filter(|_| task.status == TodoStatus::Blocked) {
+                print!(" — {reason}");
+            }
+            println!();
+        }
+    }
+    if json {
+        println!("{}", json!({
+            "workflow_id": document.workflow_id, "revision": revision, "status": document.status,
+            "ready": ready, "waiting": waiting, "blocked": blocked, "running": running
+        }));
+    }
+}
+
 fn run(cli: &Cli) -> Result<(), AppError> {
     let json = cli.format == Format::Json;
     match &cli.command {
         Command::Guide => print!("{}", guide::GUIDE),
+        Command::Ready { workflow_id } => {
+            let db = store::open_read_v2()?
+                .ok_or_else(|| AppError::NotFound(format!("No workflow {workflow_id}")))?;
+            let tx = db.conn.unchecked_transaction()?;
+            let (document, report, revision) = store::validate_stored(&tx, workflow_id, OffsetDateTime::now_utc())?;
+            for warning in report.warnings {
+                eprintln!("impy: warning: {warning}");
+            }
+            print_ready(&document, revision, json);
+        }
         Command::Validate { workflow_id, doc } => {
             let now = OffsetDateTime::now_utc();
             let (id, revision, report) = match doc {
@@ -469,11 +530,14 @@ fn run(cli: &Cli) -> Result<(), AppError> {
 
         Command::UpgradeDb { no_backup } => {
             let (path, outcome) = store::upgrade(*no_backup)?;
-            let (kind, workflows, backup) = match outcome {
-                store::Upgrade::Initialized => ("initialized", Some(0usize), None),
-                store::Upgrade::AlreadyV2 => ("already-v2", None, None),
+            let (kind, version, workflows, backup) = match outcome {
+                store::Upgrade::Initialized => ("initialized", store::SCHEMA_V2, Some(0usize), None),
+                store::Upgrade::AlreadyCurrent(version) => {
+                    let kind = if version == store::SCHEMA_V3 { "already-v3" } else { "already-v2" };
+                    (kind, version, None, None)
+                }
                 store::Upgrade::Upgraded { workflows, backup } => {
-                    ("upgraded", Some(workflows), backup)
+                    ("upgraded", store::SCHEMA_V2, Some(workflows), backup)
                 }
             };
             let mode = store::open_read()?
@@ -486,7 +550,7 @@ fn run(cli: &Cli) -> Result<(), AppError> {
                     json!({
                         "path": path,
                         "result": kind,
-                        "schema_version": store::SCHEMA_V2,
+                        "schema_version": version,
                         "workflows": workflows,
                         "backup": backup,
                         "journal_mode": mode,
@@ -502,7 +566,7 @@ fn run(cli: &Cli) -> Result<(), AppError> {
                     Some(backup) => println!("backup: {}", backup.display()),
                     None => println!("backup: none"),
                 }
-                println!("schema_version: {}", store::SCHEMA_V2);
+                println!("schema_version: {version}");
                 println!("journal_mode: {mode}");
             }
         }

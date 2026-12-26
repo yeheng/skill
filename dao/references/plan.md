@@ -10,6 +10,10 @@ Operational detail for planning. Scope, evidence, authorization, the simple-task
 
 ## Actionable Tasks
 
+Break work into behaviors that can each be verified through the relevant layers. Name only prerequisites that actually block a task. When one task stalls, continue independent work. Detail the next steps as decisions settle.
+
+For broad migrations that cannot land one behavior at a time, introduce compatibility first, migrate callers in verifiable batches, then retire the old path once no caller needs it. If only the integrated result can be tested, make that final check explicit.
+
 For a requested implementation plan, provide a Chinese task list. State the objective, affected scope, acceptance check, and material constraints. Refer to finding numbers when they already explain the rationale.
 
 - **Objective and rationale:** The change and its demonstrated benefit or risk.
@@ -22,4 +26,4 @@ Add these details when they help execute or verify the task:
 - **Interface:** The names, parameters, and return values this task consumes and produces.
 - **Validation signal:** The concrete command, the observable result expected before the change, and the observable result expected after it.
 
-When a checkpoint is needed, use the store described by `<skill-root>/bin/impy guide`. If the user requests a plan document, deliver it in the requested location.
+In an `impy` workflow, put direct prerequisite IDs in `depends_on`. Use `impy ready ID` to choose unblocked work and keep `next_action` current. When a prerequisite reopens, reset affected running or completed tasks in the same patch and recheck their results. If the user requests a plan document, deliver it in the requested location.

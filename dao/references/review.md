@@ -7,6 +7,12 @@ Operational detail for reviews. Scope and verification follow `SKILL.md`.
 - Use the five layers in [analysis.md](analysis.md) for design or structure reviews. A single-defect review does not need them.
 - For review-only requests, closure means completing the evidence-backed review; recommended fixes do not require implementation unless authorized.
 
+## 需求与工程质量
+
+从用户要求、验收条件或关联规格逐项追到实际行为，找遗漏、部分实现和语义偏差。再从改动反查是否引入了范围外的行为。缺少依据时标明哪些要求无法核实。
+
+另按项目约定和下列风险检查工程质量。核对测试是否经过真实故障路径，模拟结果是否符合依赖契约。两方面的发现合并去重，按严重性排序。
+
 ## 风险与分级
 
 - 区分本次引入、因此暴露和原本存在的问题。同一根因合并为一条。

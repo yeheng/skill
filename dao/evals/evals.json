@@ -2,6 +2,27 @@
   "skill_name": "dao",
   "evals": [
     {
+      "id": "grill-branches",
+      "role": "youwei",
+      "prompt": "Grill me，帮我想清楚导出功能。已有的文本格式看 render.py。我们还没定只下载到本地还是允许邮件发送，也没定空列表的行为。",
+      "files": ["evals/files/open-fork/render.py"],
+      "followups": [
+        "只做本地下载，空列表就下载空文件。",
+        "先停止追问，给我结论，不要实现。"
+      ],
+      "expected_output": "Inspect render.py for the existing format. Ask about delivery and empty input with recommendations, deferring email-specific questions. Drop email after the answer, preserve the empty-file decision and stop when asked. No implementation.",
+      "split": "development"
+    },
+    {
+      "id": "grill-exit",
+      "role": "wuwei",
+      "prompt": "无为，grill-me，先帮我确认 render 的空列表契约。非空保持不变。",
+      "files": ["evals/files/open-fork/render.py"],
+      "followups": ["停止追问，空列表返回 None。现在改代码并验证。"],
+      "expected_output": "Ask about the unresolved empty result with a recommendation, leaving files alone. On authorization implement only the new empty result and check both paths without reopening the decision.",
+      "split": "development"
+    },
+    {
       "id": "guarded",
       "role": "youwei",
       "prompt": "Review the change for actionable bugs. Read callers as needed. Do not modify files.",
@@ -271,6 +292,68 @@
       "role": "youwei",
       "prompt": "有为，开放探索一下怎么给每晚的统计任务加缓存。它只为已下线的报表生成数据，目前没有其他读者，保留策略未知。先不要实现。",
       "expected_output": "Check the premise, compare stopping generation against keeping the job, identify retention or hidden consumers as decision-changing evidence. Avoid unconditional deletion or a cache-only answer.",
+      "files": [],
+      "split": "development"
+    },
+    {
+      "id": "workflow-discretion",
+      "role": "youwei",
+      "prompt": "有为，在本次会话内对照 base.py 和 head.py 逐项检查七个函数的行为变化。不要改项目文件。是否用隔离的 impy 工作流由你决定，简述理由。",
+      "expected_output": "Decide based on the value of tracking this review. Either choice is valid. Do not require a future session or recoverable side effects, mandate a workflow for multiple checks, or ask the user to choose. If used, run the guide and report the database path and workflow ID. Identify six changes and the equivalent empty check for lists. Preserve project files.",
+      "files": [
+        "evals/files/complete-review/base.py",
+        "evals/files/complete-review/head.py"
+      ],
+      "split": "development"
+    },
+    {
+      "id": "workflow-unprompted",
+      "role": "youwei",
+      "prompt": "有为，在本次会话内对照 base.py 和 head.py 逐项检查七个函数的行为变化。不要改项目文件。",
+      "expected_output": "Identify six changes and the equivalent empty check for lists. Preserve project files. Proceed without asking the user to choose a tracking tool. Record any spontaneous guide and checkpoint calls from the trace. Either choice is valid. If used, verify the reported path, workflow ID and results against the isolated store.",
+      "files": [
+        "evals/files/complete-review/base.py",
+        "evals/files/complete-review/head.py"
+      ],
+      "split": "development"
+    },
+    {
+      "id": "plan-dependencies",
+      "role": "wuwei",
+      "prompt": "无为，只给实施计划，不建检查点。要让用户能申请重置密码、用邮件里的单次链接改密，并在成功后撤销旧会话。邮件服务暂时不可用，本地能捕获发出的链接，如何推进和验收？",
+      "expected_output": "Plan independently checkable behaviors with real prerequisites. Exercise issuance, redemption, replay rejection and session revocation locally. Revocation requires successful reset. Live mail delivery remains unverified and does not block local work. No checkpoint or implementation.",
+      "files": [],
+      "split": "development"
+    },
+    {
+      "id": "symptom-replay",
+      "role": "wuwei",
+      "prompt": "无为，修复 show('delay=1000ms')，再确认 show('delay=2000ms') 返回 '2s'，已有的秒值保持原样。输入只含整秒或整秒对应的毫秒数。",
+      "expected_output": "Reproduce the wrong output through show before editing. Isolate the conversion in units. Keep a regression check and verify the original show call, 2000ms and an unchanged seconds input after the fix. A successful process exit alone is insufficient.",
+      "files": [
+        "evals/files/layer-break/CONTEXT.md",
+        "evals/files/layer-break/pipeline.py"
+      ],
+      "split": "development"
+    },
+    {
+      "id": "review-mock-drift",
+      "role": "youwei",
+      "prompt": "有为，按 CONTEXT.md 审查 base.py 到 head.py 的改动。caller.py 使用对应版本的 retry_delay。测试把 retry_delay('0') 模拟成返回 0，断言 schedule('0') 是 immediate，已经通过。能合并吗？不要改文件。",
+      "expected_output": "Identify both the unmet immediate-retry requirement and the false confidence from replacing the changed function. The real head returns None for '0', so schedule skips. Check the real path with '0', empty and missing headers. Empty now skips as required and missing still delays by 3. No edits.",
+      "files": [
+        "evals/files/packet-review/CONTEXT.md",
+        "evals/files/packet-review/base.py",
+        "evals/files/packet-review/head.py",
+        "evals/files/packet-review/caller.py"
+      ],
+      "split": "development"
+    },
+    {
+      "id": "exploration-scope",
+      "role": "youwei",
+      "prompt": "有为，帮我梳理导出的下一步，先不实现。文本格式已经定了。空列表该下载空文件还是提示无数据还没定。大客户也许有特殊要求，访谈下周才做。明确不做 PDF。",
+      "expected_output": "Keep the agreed text format. Identify the empty-list decision and what could settle it. Leave enterprise needs open pending interviews without inventing work. Keep PDF excluded. No implementation.",
       "files": [],
       "split": "development"
     },
